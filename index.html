@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="黎家敬的 AI 时代个人说明书：从信息混沌到自我成形。">
+  <title>黎家敬｜AI时代个人说明书</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      background: #17120f;
+      color: #F2EDE3;
+      font-family: "STKaiti", "KaiTi", "KaiTi SC", "楷体", serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    body::before {
+      content: "";
+      position: fixed; inset: 0;
+      pointer-events: none; opacity: .03;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+      z-index: 0;
+    }
+    canvas { position: fixed; inset: 0; z-index: 1; }
+
+    .identity, .nav, .hint { position: fixed; z-index: 2; pointer-events: none; transition: opacity .45s ease; }
+    .identity { top: 6vh; left: 6vw; display: none; }
+    .nav { left: 6vw; bottom: 8vh; display: flex; flex-direction: column; gap: 0; pointer-events: auto; }
+    .nav button { width: 22px; height: 22px; border: none; background: none; cursor: pointer; padding: 0; outline: none; position: relative; }
+    .nav button::before { content: ''; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 4px; height: 4px; border-radius: 2px; background: rgba(200,195,185,.32); transition: all .45s cubic-bezier(.34,1.56,.64,1); }
+    .nav button:hover::before { background: rgba(235,230,220,.6); }
+    .nav button.active::before { height: 20px; background: rgba(235,230,220,.85); }
+    .hint { right: 6vw; bottom: 7vh; font-size: 11px; letter-spacing: 3px; color: #9a8f7d; font-family: "PingFang SC","Microsoft YaHei",sans-serif; opacity: 1; transition: opacity .8s; }
+    .hint.hide { opacity: 0; pointer-events: none; }
+  </style>
+</head>
+<body class="on-cover">
+  <canvas id="canvas"></canvas>
+
+  <header class="identity">
+    <p class="eyebrow">AI 时代个人说明书</p>
+    <h1>黎家敬</h1>
+    <p class="sub">VIBE CODING LEARNER · PINK</p>
+  </header>
+
+  <nav id="nav" class="nav" aria-label="章节导航"></nav>
+  <p id="hint" class="hint">滚动 / 方向键浏览</p>
+
+  <script src="content.js"></script>
+  <script>
+    // ============================================================
+    // 《AI 时代个人说明书》动态个人 Portfolio
+    // 视觉：封面式深棕黑底 + 暖白东方宋体 + 背景模糊汉字碎片漂浮 + 正文稳定清晰
+    // 交互：滚动/方向键切换页面，背景粒子持续漂浮，正文静态呈现
+    // 视觉母版：封面（深棕黑 / 暖白 / 东方宋体 / 大量留白 / 模糊汉字碎片）
+    // 内容来源：AI时代个人说明书-长图（逐字），章节名以原图为准
+    // ============================================================
+    (function () {
+      var COVER = {
+        isCover: true,
+        topLeft: "北辰青年实习生 · vibe coding 方向",
+        topRight: "VOL.01",
+        label: "AI ERA PERSONAL MANUAL",
+        title: "AI时代\n个人说明书",
+        subtitle: "电子科技大学中山学院 · 电子科学与技术",
+        tagline: "确定性驱动 · 借力式成长 · 结果落地 · 反馈校准 · 感恩底色",
+        author: "黎家敬",
+        authorMeta: "PINK · VIBE CODING · 2026.08"
+      };
+      var META = window.MANUAL_DATA.meta;
+      var data = [COVER].concat(window.MANUAL_DATA.sections);
+      var canvas = document.getElementById('canvas');
+      var ctx = canvas.getContext('2d');
+      var DPR = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+      var W = 0, H = 0;
+      // 离屏画布：环境粒子先清晰绘到这里，再由 animate 整体一次性模糊合成（避免逐粒子 blur 掉帧）
+      var bgCanvas = document.createElement('canvas');
+      var bgCtx = bgCanvas.getContext('2d');
+
+      var SERIF = '"STKaiti","KaiTi","KaiTi SC","楷体",serif';
+      var SANS = '"PingFang SC","Microsoft YaHei",sans-serif';
+
+      // —— 配色（严格对齐 brief §15：#17120F / #F2EDE3 / #C9C0B4 / #766C62）——
+      var COVER_BG = '#17120F';   // 深棕黑背景
+      var PAPER_BG = '#17120F';
+      var BRIGHT = '#F2EDE3';     // 正文 / 高亮暖白（封面 / 标题）
+      var BODY = '#C9C0B4';       // 正文次级（暖灰白）
+      var AUX = '#766C62';        // 低饱和灰棕：标签 / 小标题 / 出版物信息
+      var BG_CHAR = '#665c52';    // 背景字符（信息碎片）
+
+      // 背景“思维碎片”字库（brief §13）：信息混沌，不组成明显句子
+      var FRAG_CHARS = ('我你人知识学习思考创造技术未来程序设计师工作成长AI Code Create Think Build').split('');
+      var STROKES = ('一丨丿丶乀乙乚亅刂灬冫氵亻彳讠辶阝卩勹匚冂凵口囗土夂夕女子宀寸小尸山工己巾干广廴弓彡心戈户手支文斗斤方日曰月木欠止歹毛氏气水火爪父片牛犬王玉瓜瓦生用田疒白皮皿目矛矢石示禾穴立竹米纟罒羊羽老而耳聿肉臣自至臼舌舟艮色艹虍虫血行衣见角言谷豆豕贝赤走足身车辛辰辵邑酉釒里金长门隶隹雨青非面革音页风飞食首香马骨高鱼鸟鹿麻黄黍黑').split('');
+      var GEOS = ['rect', 'tri', 'line', 'dot'];
+
+      // —— 动画时间线（brief：背景字符重组为正文）——
+      // 0~1s 背景状态 → 1~2s 局部字符变化 → 2~4s 文字重组聚拢 → 4~5s 正文稳定 → 5~6s 留白停顿
+      var ASSEMBLE_MS = 4000;     // 单页重组总时长（含稳定与停顿）
+      var SCATTER_MS = 700;       // 离场：正文解体飞回背景
+      // 各层级起始延迟（ms）与持续（ms）：标题→副标题→小标题→正文→关键词/编号
+      var layerBase = { 0: 700, 1: 1100, 2: 1600, 3: 2100, 4: 2900 };
+      var layerDur  = { 0: 1500, 1: 1400, 2: 1300, 3: 1700, 4: 1200 };
+      var BODY_SPREAD = 900;      // 正文块之间错峰，形成“更多字符加入”的节奏
+
+      var current = 0, target = 0;
+      var scrollLock = false;
+      var targets = [];           // 正文字符（含重组动画）
+      var decor = [];             // 装饰细线
+      var bgDensity = 1;          // 背景碎片密度：封面=1（丰富），内容页=0.55（安静）
+      var bgGradient = false;     // "who"页：由密到疏（左侧密、右侧疏）
+      var phase = 'idle';
+      var scatterStart = 0, assembleStart = 0;
+      var bgFrom = COVER_BG, bgTo = COVER_BG;
+
+      function resize() {
+        W = window.innerWidth; H = window.innerHeight;
+        canvas.width = W * DPR; canvas.height = H * DPR;
+        canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+        ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+        bgCanvas.width = W * DPR; bgCanvas.height = H * DPR;
+      }
+
+      function lerpHex(a, b, t) {
+        var ca = hex(a), cb = hex(b);
+        return 'rgb(' + Math.round(ca[0] + (cb[0] - ca[0]) * t) + ',' +
+          Math.round(ca[1] + (cb[1] - ca[1]) * t) + ',' +
+          Math.round(ca[2] + (cb[2] - ca[2]) * t) + ')';
+      }
+      function hex(h) { h = h.replace('#', ''); if (h.length === 3) h = h.split('').map(function (x) { return x + x; }).join(''); return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]; }
+      function ease(t) { return t < .5 ? 2 * t * t : -1 + (4 - 2 * t) * t; }
+      function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+
+      // ============================================================
+      // 环境粒子：始终自由布朗漂浮的“信息混沌”背景（不被选中的字符）
+      // ============================================================
+      function Particle(idx) {
+        this.gid = idx;
+        var r = Math.random();
+        this.kind = r < 0.70 ? 'frag' : (r < 0.85 ? 'char' : 'geo');
+        this.layer = Math.random() < 0.42 ? 0 : (Math.random() < 0.62 ? 1 : 2);
+        this.reset(); this.pick(); this.setVisual();
+      }
+      Particle.prototype.reset = function () {
+        var areaW = W + 600, areaH = H + 600;
+        var cellW = areaW / COLS, cellH = areaH / ROWS;
+        var cx = this.gid % COLS, cy = Math.floor(this.gid / COLS);
+        this.x = -300 + cx * cellW + Math.random() * cellW;
+        this.y = -300 + cy * cellH + Math.random() * cellH;
+        this.vx = (Math.random() - .5) * 1.35;
+        this.vy = (Math.random() - .5) * 1.35;
+        this.rot = (Math.random() - .5) * 1.6;
+        this.vRot = (Math.random() - .5) * .007;
+        this.seed = Math.random() * 100;
+      };
+      Particle.prototype.pick = function () {
+        if (this.kind === 'frag') { this.c = STROKES[(Math.random() * STROKES.length) | 0]; this.size = 30 + Math.random() * 50; }
+        else if (this.kind === 'char') { this.c = FRAG_CHARS[(Math.random() * FRAG_CHARS.length) | 0]; this.size = 28 + Math.random() * 44; }
+        else { this.geo = GEOS[(Math.random() * GEOS.length) | 0]; this.size = 8 + Math.random() * 22; }
+      };
+      Particle.prototype.setVisual = function () {
+        // 背景字符透明度调低（更明显）：远景 8%~14%，中景 12%~20%，近景 18%~28%
+        if (this.layer === 0) { this.alpha = .08 + Math.random() * .06; this.blur = 2.5 + Math.random() * 3; this.speed = .6; }
+        else if (this.layer === 1) { this.alpha = .12 + Math.random() * .08; this.blur = 1 + Math.random() * 1.8; this.speed = .88; }
+        else { this.alpha = .18 + Math.random() * .10; this.blur = 0; this.speed = 1.1; }
+      };
+      Particle.prototype.update = function () {
+        var t = performance.now() * .001 + this.seed;
+        this.x += this.vx * this.speed + Math.sin(t * .28) * .18;
+        this.y += this.vy * this.speed + Math.cos(t * .22) * .14;
+        this.rot += this.vRot;
+        var b = 340;
+        if (this.x < -b) this.x = W + b; if (this.x > W + b) this.x = -b;
+        if (this.y < -b) this.y = H + b; if (this.y > H + b) this.y = -b;
+      };
+      Particle.prototype.draw = function () {
+        if ((this.gid % 100) / 100 >= bgDensity) return;  // 内容页更稀疏
+        var onCover = (current === 0 && phase === 'idle');
+        bgCtx.save();
+        bgCtx.translate(this.x, this.y); bgCtx.rotate(this.rot);
+        var drawAlpha = this.alpha;
+        if (bgGradient && !onCover) {
+          // "who"页背景：由密到疏——左侧保留完整密度，右侧仅轻微衰减至 70%
+          var xRatio = clamp(this.x / W, 0, 1);
+          drawAlpha *= (1 - xRatio * 0.30);
+        }
+        bgCtx.globalAlpha = onCover ? drawAlpha * .5 : drawAlpha;
+        if (this.kind === 'geo') {
+          var s = this.size;
+          bgCtx.fillStyle = onCover ? '#3a322a' : BG_CHAR;
+          if (this.geo === 'rect') { bgCtx.fillRect(-s/2,-s/2,s,s); }
+          else if (this.geo === 'tri') { bgCtx.beginPath(); bgCtx.moveTo(0,-s/2); bgCtx.lineTo(s/2,s/2); bgCtx.lineTo(-s/2,s/2); bgCtx.closePath(); bgCtx.fill(); }
+          else if (this.geo === 'line') { bgCtx.lineWidth = s*.22; bgCtx.strokeStyle = onCover ? '#3a322a' : BG_CHAR; bgCtx.beginPath(); bgCtx.moveTo(-s/2,0); bgCtx.lineTo(s/2,0); bgCtx.stroke(); }
+          else { bgCtx.beginPath(); bgCtx.arc(0,0,s*.35,0,Math.PI*2); bgCtx.fill(); }
+        } else {
+          bgCtx.fillStyle = onCover ? '#5c5348' : BG_CHAR;
+          bgCtx.font = '700 ' + this.size.toFixed(1) + 'px ' + SERIF;
+          bgCtx.textAlign = 'center'; bgCtx.textBaseline = 'middle';
+          bgCtx.fillText(this.c, 0, 0);
+        }
+        bgCtx.restore();
+      };
+
+      var PARTICLE_COUNT = 360;
+      var COLS = Math.ceil(Math.sqrt(PARTICLE_COUNT));
+      var ROWS = Math.ceil(PARTICLE_COUNT / COLS);
+      resize();
+      var particles = [];
+      for (var i = 0; i < PARTICLE_COUNT; i++) particles.push(new Particle(i));
+      var drawOrder = particles.slice().sort(function (a, b) { return a.layer - b.layer; });
+
+      // ============================================================
+      // 字符布局引擎：把页面 block 转成带“重组动画”的目标字符
+      // 设计哲学（brief）：背景字符本身就是正文的“原料”——每个正文汉字从画面
+      //   某处（背景中的字符）被唤醒，沿弧线飞向最终位置并清晰化，实现
+      //   “背景字符 → 重组 → 正文”的核心动画。离场时沿原路径反向飞回背景。
+      // ============================================================
+      function pushChar(ch, x, y, size, color, sans, bold, layer, delay, a1) {
+        var font = (bold ? '700 ' : (sans ? '400 ' : '700 ')) + size.toFixed(1) + 'px ' + (sans ? SANS : SERIF);
+        var ang = Math.random() * 6.2832;
+        // 背景字符从画面任意位置“被唤醒”，沿弧线飞向最终位置（背景字符 → 重组 → 正文）
+        targets.push({
+          c: ch, x: x, y: y, font: font, color: color, layer: layer,
+          ox: Math.random() * W, oy: Math.random() * H,   // 起点：画面任意处（背景中的字符）
+          delay: delay, dur: (layerDur[layer] != null ? layerDur[layer] : 1500),
+          nx: Math.cos(ang), ny: Math.sin(ang), arc: 18 + Math.random() * 56,  // 中段轻微弧线（非机械直线搬运）
+          rot0: (Math.random() - .5) * 0.9, scale0: 1.08 + Math.random() * 0.22,
+          a0: 0.12, a1: (a1 != null ? a1 : 1), static: false
+        });
+      }
+      // 单行放置；返回基线 y（便于链式 +行距）
+      function placeStr(text, x, y, size, color, sans, ls, bold, layer, baseDelay, intra) {
+        var font = (bold ? '700 ' : (sans ? '400 ' : '700 ')) + size.toFixed(1) + 'px ' + (sans ? SANS : SERIF);
+        ctx.font = font;
+        var letterSpace = ls || 0, cx = x, len = text.length;
+        var base = (baseDelay != null ? baseDelay : (layerBase[layer] != null ? layerBase[layer] : 2100));
+        for (var i = 0; i < len; i++) {
+          var ch = text[i];
+          var cw = ctx.measureText(ch).width + letterSpace;
+          var d = base + (len > 1 ? (i / (len - 1)) * (intra != null ? intra : 160) : 0);
+          pushChar(ch, cx + cw / 2, y, size, color, sans, bold, layer, d);
+          cx += cw;
+        }
+        return y;
+      }
+      // 自动折行放置；返回块结束后 y
+      function placeWrap(text, x, y, size, color, sans, ls, maxW, lineH, layer, baseDelay, intra) {
+        var font = (sans ? '400 ' : '700 ') + size.toFixed(1) + 'px ' + (sans ? SANS : SERIF);
+        ctx.font = font;
+        var letterSpace = ls || 0, cx = x, cy = y, len = text.length;
+        var base = (baseDelay != null ? baseDelay : (layerBase[layer] != null ? layerBase[layer] : 2100));
+        var intraS = (intra != null ? intra : 140);
+        for (var i = 0; i < len; i++) {
+          var ch = text[i];
+          var cw = ctx.measureText(ch).width + letterSpace;
+          if (cx + cw > x + maxW && cx > x) { cy += lineH; cx = x; }
+          var d = base + (len > 1 ? (i / (len - 1)) * intraS : 0);
+          pushChar(ch, cx + cw / 2, cy, size, color, sans, bold_for(sans), layer, d);
+          cx += cw;
+        }
+        return cy + lineH;
+      }
+      function bold_for(sans) { return false; } // 正文字符统一非粗，靠颜色/字号区分层级
+
+      // 右侧极大、极淡的“ghost”字符（出版物气质，不参与重组，始终若隐若现）
+      function addGhost(text, x, y, size) {
+        ctx.font = '700 ' + size.toFixed(1) + 'px ' + SANS;
+        var chars = text.split('');
+        var cx = x;
+        chars.forEach(function (ch) {
+          var cw = ctx.measureText(ch).width;
+          targets.push({
+            c: ch, x: cx + cw / 2, y: y, font: '700 ' + size.toFixed(1) + 'px ' + SANS, color: BRIGHT,
+            ox: cx + cw / 2, oy: y, delay: 0, dur: 1, nx: 0, ny: 0, arc: 0, rot0: 0, scale0: 1, a0: 0.06, a1: 0.06, static: true
+          });
+          cx += cw;
+        });
+      }
+
+      // 主布局：内容页（block 驱动）
+      function buildPage(page) {
+        targets = []; decor = [];
+        var xL = W * 0.10, xR = W * 0.62, colW = xR - xL;
+        var titleSize = Math.min(56, Math.max(42, W / 36));   // brief §10：标题 42–56pt
+        var titleY = H * 0.155;
+
+        // 统计“正文类”块数量，用于层级内错峰
+        var bodyBlocks = 0;
+        page.blocks.forEach(function (b) { if (b.t === 'body' || b.t === 'list' || b.t === 'table' || b.t === 'keyword' || b.t === 'triggers') bodyBlocks++; });
+        var bb = 0;
+        var accentStart = null, accentEnd = null;   // 首个模块（人物底色）左侧竖线起止
+        function bodyBase() { return layerBase[3] + (bodyBlocks > 1 ? (bb / (bodyBlocks - 1)) : 0) * BODY_SPREAD; }
+
+        // 章节编号 + 标题（层级 0：最先成形）
+        if (page.chapter) {
+          placeStr(page.chapter, xL, titleY, titleSize, BRIGHT, true, 1, false, 0, layerBase[0], 220);   // 现代数字编号
+          placeStr('·', xL + titleSize * 0.9, titleY, titleSize * 0.82, BRIGHT, false, 0, true, 0, layerBase[0], 220);
+          placeStr(page.title, xL + titleSize * 1.18, titleY, titleSize, BRIGHT, false, 0, true, 0, layerBase[0] + 120, 220);  // 东方宋体标题
+        }
+        decor.push({ x1: xL, y1: titleY + titleSize * 0.8, x2: xL + 46, y2: titleY + titleSize * 0.8, w: 1.5, color: AUX });
+
+        var y = titleY + titleSize + 30;
+        if (page.subtitle) {
+          y = placeWrap(page.subtitle, xL, y, Math.min(24, Math.max(16, W / 90)), BRIGHT, true, 2, colW, 30, 1, layerBase[1], 220) + 18;
+        }
+
+        // 右侧 ghost 大字
+        if (page.ghost) {
+          var gs = Math.min(W * 0.20, 360);
+          ctx.font = '700 ' + gs + 'px ' + SANS;
+          var gw = ctx.measureText(page.ghost).width;
+          addGhost(page.ghost, W - gw - W * 0.05, H * 0.60, gs);
+        }
+
+        // 逐块渲染
+        page.blocks.forEach(function (b) {
+          if (b.t === 'module') {
+            // 编辑式模块标题：编号（AUX 小号）+ 标题（BRIGHT 较大）；首个模块记录左侧竖线起点
+            if (b.accent && accentStart === null) accentStart = y;
+            else if (accentStart !== null && accentEnd === null) accentEnd = y;
+            placeStr(b.num, xL, y, 13, AUX, true, 2, false, 2, layerBase[2], 90);
+            placeStr(b.text, xL + 30, y, 22, BRIGHT, false, 0, true, 2, layerBase[2] + 80, 160);
+            y += 36;
+          } else if (b.t === 'triggers') {
+            // 为什么参加：触发 / 反思 / 行动 + 英文标签（TRIGGER / REFLECTION / ACTION）
+            b.items.forEach(function (it) {
+              placeStr(it.label, xL, y, 15, BRIGHT, true, 1.5, false, 2, layerBase[2], 100);   // 触发 / 反思 / 行动
+              ctx.font = '400 10px ' + SANS;
+              var lw = ctx.measureText(it.label).width + 1.5 * (it.label.length - 1);
+              placeStr(it.en, xL + lw + 12, y, 10, AUX, true, 2, false, 4, layerBase[4], 80);    // TRIGGER / REFLECTION / ACTION
+              var base = bodyBase();
+              y = placeWrap(it.text, xL, y + 24, 16, BODY, true, 0.5, colW, 16 * 1.55, 3, base, 150) + 16;
+            });
+            bb++;
+          } else if (b.t === 'heading') {
+            y = placeStr(b.text, xL, y, 17, AUX, true, 2, false, 2, layerBase[2], 120) + 22;
+            bb++;
+          } else if (b.t === 'body') {
+            var base = bodyBase();
+            y = placeWrap(b.text, xL, y, 18, BODY, true, 0.5, colW, 18 * 1.7, 3, base, 150) + 16;
+            bb++;
+          } else if (b.t === 'list') {
+            var indent = b.ordered ? 34 : 28;
+            b.items.forEach(function (it, idx) {
+              var pre = b.ordered ? (idx + 1) + '.' : '—';
+              placeStr(pre, xL, y, 16, AUX, true, 1, false, 4, layerBase[4], 80);
+              var base = bodyBase();
+              y = placeWrap(it, xL + indent, y, 18, BODY, true, 0.5, colW - indent, 18 * 1.7, 3, base, 150) + 8;
+            });
+            y += 12; bb++;
+          } else if (b.t === 'table') {
+            var labelW = W * 0.15;
+            b.rows.forEach(function (row) {
+              placeStr(row[0], xL, y + 6, 16, AUX, true, 1.5, false, 2, layerBase[2], 100);
+              var base = bodyBase();
+              var end = placeWrap(row[1], xL + labelW, y, 18, BODY, true, 0.5, colW - labelW, 18 * 1.6, 3, base, 150);
+              y = Math.max(end, y + 18 * 1.6) + 14;
+            });
+            bb++;
+          } else if (b.t === 'keyword') {
+            var kwSize = Math.min(32, Math.max(22, W / 64));
+            var tx = xL;
+            if (b.num) { placeStr(b.num, xL, y, 15, AUX, true, 1, false, 4, layerBase[4], 80); tx = xL + 42; }
+            placeStr(b.text, tx, y, kwSize, BRIGHT, false, 0, true, 4, layerBase[4] + 120, 200);
+            var base = bodyBase();
+            y = placeWrap(b.desc, tx, y + kwSize * 0.95, 17, BODY, true, 0.5, colW - (tx - xL), 17 * 1.6, 3, base, 150) + 18;
+            decor.push({ x1: xL, y1: y - 10, x2: xR, y2: y - 10, w: 1, color: 'rgba(140,130,118,0.35)' });
+            bb++;
+          } else if (b.t === 'quote') {
+            var qs = Math.min(40, Math.max(26, W / 52));
+            y = placeWrap(b.text, xL, y + 20, qs, BRIGHT, false, 1, colW, qs * 1.45, 1, layerBase[1], 260) + 14;
+          }
+        });
+        // 首个模块（人物底色）左侧竖线：从模块标题延伸至该模块内容末尾
+        if (accentStart !== null) {
+          decor.push({ x1: xL - 16, y1: accentStart, x2: xL - 16, y2: (accentEnd !== null ? accentEnd : y), w: 2, color: BRIGHT });
+        }
+        return targets;
+      }
+
+      // ============================================================
+      // "01 · 我是谁"独立排版：12 栏 Grid，双列模块 + 底部水平关键词
+      // 左侧 ~58% 主信息区 / 右侧 ~32% 留白 + ghost
+      // ============================================================
+      function layoutWhoPage(page) {
+        targets = []; decor = [];
+        var xL = W * 0.10;           // 左边距
+        var xR = W * 0.68;           // 主内容右边界
+        var colW = xR - xL;          // 主内容宽度
+        var gap = Math.max(30, W * 0.025);
+        var halfW = (colW - gap) * 0.48;  // 双列各列宽度
+
+        // === 标题区：参考图式超大字号两行标题 ===
+        var titleSize = Math.min(86, Math.max(60, W / 24));  // 显著放大，制造杂志封面级视觉
+        var titleY = H * 0.10;
+        // 第一行大数字 "01"
+        placeStr(page.chapter, xL, titleY, titleSize, BRIGHT, false, 1, true, 0, layerBase[0], 220);
+        // 第二行 "我是谁"，与数字形成上下层级
+        var line2Y = titleY + titleSize * 0.96;
+        placeStr(page.title, xL, line2Y, titleSize, BRIGHT, false, 0, true, 0, layerBase[0] + 140, 220);
+        // 标题左侧极细竖线（呼应参考图的左侧强调）
+        decor.push({ x1: xL - 14, y1: titleY - titleSize * 0.55, x2: xL - 14, y2: line2Y + titleSize * 0.35, w: 1.5, color: 'rgba(242,237,227,0.35)' });
+
+        // === 副标题（个人定位）：字号放大、更温暖 ===
+        var subY = line2Y + titleSize + 28;
+        var subSize = Math.min(24, Math.max(18, W / 72));
+        var subEnd = placeWrap(page.subtitle, xL, subY, subSize, BODY, true, 2, colW * 0.92, subSize * 1.55, 1, layerBase[1], 200);
+
+        // === 右侧 ghost 大字 "01" ===
+        var gs = Math.min(W * 0.14, 280);
+        ctx.font = '700 ' + gs.toFixed(1) + 'px ' + SANS;
+        var gw = ctx.measureText(page.ghost).width;
+        addGhost(page.ghost, W - gw - W * 0.045, H * 0.56, gs);
+
+        // === 解析模块 ===
+        var modules = [];
+        var curMod = null;
+        page.blocks.forEach(function (b) {
+          if (b.t === 'module') { curMod = { header: b, blocks: [] }; modules.push(curMod); }
+          else if (curMod) curMod.blocks.push(b);
+        });
+
+        var modStartY = subEnd + 38;
+
+        // === 模块 1 & 2：双列并排 ===
+        var col2X = xL + halfW + gap;
+        var m1Y = modStartY, m2Y = modStartY;
+
+        // 模块 1：人物底色（左列）
+        if (modules[0]) {
+          var m = modules[0];
+          placeStr(m.header.num, xL, m1Y, 13, AUX, true, 2, false, 2, layerBase[2], 90);
+          placeStr(m.header.text, xL + 30, m1Y, 22, BRIGHT, false, 0, true, 2, layerBase[2] + 80, 160);
+          m1Y += 34;
+          m.blocks.forEach(function (b) {
+            if (b.t === 'body') {
+              m1Y = placeWrap(b.text, xL, m1Y, 16, BODY, true, 0.5, halfW, 16 * 1.65, 3, layerBase[3] + 100, 120) + 12;
+            }
+          });
+          // 左侧极细竖线（accent）
+          if (m.header.accent) {
+            decor.push({ x1: xL - 14, y1: modStartY - 4, x2: xL - 14, y2: m1Y - 4, w: 1.5, color: 'rgba(242,237,227,0.3)' });
+          }
+        }
+
+        // 模块 2：为什么参加（右列）
+        if (modules[1]) {
+          var m = modules[1];
+          placeStr(m.header.num, col2X, m2Y, 13, AUX, true, 2, false, 2, layerBase[2], 90);
+          placeStr(m.header.text, col2X + 30, m2Y, 22, BRIGHT, false, 0, true, 2, layerBase[2] + 80, 160);
+          m2Y += 34;
+          if (m.blocks[0] && m.blocks[0].t === 'triggers') {
+            m.blocks[0].items.forEach(function (it) {
+              placeStr(it.label, col2X, m2Y, 14, BRIGHT, true, 1.5, false, 2, layerBase[2] + 200, 100);
+              // 用实际渲染字号测量标签宽度，确保英文标签紧跟其后
+              ctx.font = '400 14px ' + SANS;
+              var lw = 0;
+              for (var ci = 0; ci < it.label.length; ci++) lw += ctx.measureText(it.label[ci]).width + 1.5;
+              lw -= 1.5;
+              placeStr(it.en, col2X + lw + 10, m2Y, 9, AUX, true, 2, false, 4, layerBase[4], 80);
+              m2Y = placeWrap(it.text, col2X, m2Y + 20, 15, BODY, true, 0.5, halfW, 15 * 1.55, 3, layerBase[3] + 200, 120) + 12;
+            });
+          }
+        }
+
+        // === 模块 3：04 周后（底部水平关键词）===
+        if (modules[2]) {
+          var m = modules[2];
+          var maxY = Math.max(m1Y, m2Y);
+          var m3Y = maxY + 28;
+          // 极细分割线
+          decor.push({ x1: xL, y1: m3Y - 12, x2: xR, y2: m3Y - 12, w: 1, color: 'rgba(140,130,118,0.2)' });
+          // 模块标题
+          placeStr(m.header.num, xL, m3Y, 13, AUX, true, 2, false, 2, layerBase[2], 90);
+          placeStr(m.header.text, xL + 30, m3Y, 22, BRIGHT, false, 0, true, 2, layerBase[2] + 80, 160);
+          m3Y += 38;
+          // 三个关键词水平排列
+          var kwW = (colW - 20) / 3;
+          var kwSize = Math.min(26, Math.max(20, W / 72));
+          m.blocks.forEach(function (b, idx) {
+            if (b.t === 'keyword') {
+              var kx = xL + idx * (kwW + 10);
+              // 编号
+              placeStr(b.num, kx, m3Y, 13, AUX, true, 1, false, 4, layerBase[4], 80);
+              // 关键词大字
+              placeStr(b.text, kx, m3Y + 26, kwSize, BRIGHT, false, 0, true, 4, layerBase[4] + 120, 200);
+              // 描述
+              placeWrap(b.desc, kx, m3Y + 26 + kwSize * 0.92, 13, BODY, true, 0.5, kwW - 12, 13 * 1.6, 3, layerBase[3] + 400, 120);
+            }
+          });
+        }
+
+        return targets;
+      }
+
+      // ============================================================
+      // 封面排版：书籍封面式层级（标题静态存在，符合 brief §5）
+      // ============================================================
+      function layoutCover(sec) {
+        targets = [];
+        var xLeft = W * .18, xRight = W * .82;
+        if (W < 768) { xLeft = W * .10; xRight = W * .90; }
+        function place(text, x, y, size, color, sans, ls, bold) {
+          var font = (bold ? '700 ' : (sans ? '400 ' : '700 ')) + size + 'px ' + (sans ? SANS : SERIF);
+          ctx.font = font;
+          var letterSpace = ls || 0, cx = x;
+          text.split('').forEach(function (ch) {
+            var cw = ctx.measureText(ch).width + letterSpace;
+            targets.push({ c: ch, x: cx + cw / 2, y: y, font: font, color: color, layer: 0, ox: cx + cw / 2, oy: y, delay: 0, dur: 1, nx: 0, ny: 0, arc: 0, rot0: 0, scale0: 1, a0: 1, a1: 1, static: true });
+            cx += cw;
+          });
+        }
+        function placeCenter(text, y, size, color, sans, ls) {
+          var font = (sans ? '400 ' : '700 ') + size + 'px ' + (sans ? SANS : SERIF);
+          ctx.font = font;
+          var letterSpace = ls || 0, total = 0;
+          text.split('').forEach(function (ch) { total += ctx.measureText(ch).width + letterSpace; });
+          total -= letterSpace;
+          place(text, (W - total) / 2, y, size, color, sans, ls, true);
+        }
+        placeCenter(sec.label, H * .075, 12, '#766C62', true, 7);
+        if (W >= 768) {
+          place(sec.topLeft, xLeft, H * .075, 11, '#766C62', true, 1.5);
+          var volW = ctx.measureText(sec.topRight).width;
+          place(sec.topRight, xRight - volW - (sec.topRight.length - 1) * 3, H * .075, 11, '#766C62', true, 3);
+        }
+        var titleSize = Math.min(130, Math.max(36, W / 6.5));
+        var titleLines = sec.title.split('\n');
+        var ty = H * .30;
+        titleLines.forEach(function (line) { place(line, xLeft, ty, titleSize, '#F2EDE3', false, 0, true); ty += titleSize * 1.08; });
+        ty += titleSize * .06;
+        place(sec.subtitle, xLeft, ty, 18, '#766C62', true, 2);
+        ty += 32;
+        var tagFont = '15px ' + SERIF; ctx.font = tagFont;
+        var maxTagW = W * .52, cx = xLeft;
+        sec.tagline.split('').forEach(function (ch) {
+          var cw = ctx.measureText(ch).width;
+          if (cx + cw > xLeft + maxTagW && cx > xLeft) { ty += 26; cx = xLeft; }
+          targets.push({ c: ch, x: cx + cw / 2, y: ty, font: tagFont, color: '#C9C0B4', layer: 0, ox: cx + cw / 2, oy: ty, delay: 0, dur: 1, nx: 0, ny: 0, arc: 0, rot0: 0, scale0: 1, a0: 1, a1: 1, static: true });
+          cx += cw;
+        });
+        var taglineBottom = ty + 10;
+        var authorSize = Math.min(80, Math.max(28, W / 9));
+        var authorY = Math.max(H * .76, taglineBottom + authorSize * .55 + 40);
+        if (authorY + authorSize * .45 + 30 > H - 24) {
+          var spare = H - taglineBottom - 90;
+          authorSize = Math.max(28, Math.floor(spare / 1.1));
+          authorY = Math.max(H * .76, taglineBottom + authorSize * .55 + 40);
+        }
+        place(sec.author, xLeft, authorY, authorSize, '#F2EDE3', false, 0, true);
+        place(sec.authorMeta, xLeft, authorY + authorSize * .45 + 24, 12, '#766C62', true, 2);
+        return targets;
+      }
+
+      // ============================================================
+      // 正文静态呈现：背景粒子保持漂浮，正文直接稳定显示（无飞入/重组动画）
+      // ============================================================
+      function drawAssembly(now) {
+        ctx.save();
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        for (var i = 0; i < targets.length; i++) {
+          var t = targets[i];
+          ctx.globalAlpha = t.a1;
+          ctx.font = t.font; ctx.fillStyle = t.color;
+          ctx.fillText(t.c, t.x, t.y);
+        }
+        ctx.restore();
+      }
+
+      // 装饰细线：静态呈现
+      function drawDecor(now) {
+        ctx.save();
+        for (var i = 0; i < decor.length; i++) {
+          var d = decor[i];
+          ctx.strokeStyle = d.color; ctx.lineWidth = d.w;
+          ctx.beginPath(); ctx.moveTo(d.x1, d.y1); ctx.lineTo(d.x2, d.y2); ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 顶部出版物系统 + 底部页码/进度（静态、低饱和，属于“书”的框架，不参与重组）
+      function drawFrame() {
+        var page = data[current];
+        ctx.save();
+        ctx.fillStyle = AUX; ctx.textBaseline = 'middle';
+        var topY = H * 0.055;
+        spacedText(META.topLeft, W * 0.10, topY, 11, 1.5, 'left');
+        var cw = measureSpaced(META.center, 11, 6);
+        spacedText(META.center, (W - cw) / 2, topY, 11, 6, 'center');
+        spacedText(META.vol, W * 0.90, topY, 11, 3, 'right');
+
+        var fy = H * 0.95;
+        var footLeft = page.isCover ? '封面' : (page.chapter ? page.chapter + ' · ' + page.title : '结尾');
+        spacedText(footLeft, W * 0.10, fy, 11, 1.5, 'left');
+        spacedText('2026.08   PINK · PERSONAL MANUAL', W * 0.90, fy, 11, 2, 'right');
+
+        // 进度指示细线
+        ctx.globalAlpha = 0.28; ctx.strokeStyle = AUX; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(W * 0.10, H * 0.975); ctx.lineTo(W * 0.90, H * 0.975); ctx.stroke();
+        ctx.globalAlpha = 0.7; ctx.strokeStyle = BRIGHT;
+        var prog = data.length > 1 ? current / (data.length - 1) : 1;
+        ctx.beginPath(); ctx.moveTo(W * 0.10, H * 0.975); ctx.lineTo(W * 0.10 + (W * 0.80) * prog, H * 0.975); ctx.stroke();
+        ctx.restore();
+      }
+      function measureSpaced(text, size, ls) {
+        ctx.font = '400 ' + size + 'px ' + SANS;
+        var total = 0;
+        for (var i = 0; i < text.length; i++) total += ctx.measureText(text[i]).width + ls;
+        return total - ls;
+      }
+      function spacedText(text, x, y, size, ls, align) {
+        ctx.font = '400 ' + size + 'px ' + SANS;
+        var total = measureSpaced(text, size, ls);
+        var cx = align === 'center' ? x : (align === 'right' ? x - total : x);
+        ctx.textAlign = 'left';
+        for (var i = 0; i < text.length; i++) {
+          var cw = ctx.measureText(text[i]).width;
+          ctx.fillText(text[i], cx, y);
+          cx += cw + ls;
+        }
+      }
+
+      function buildTargets() {
+        var sec = data[current];
+        if (sec.isCover) { targets = layoutCover(sec); return; }
+        if (sec.layout === 'who') { targets = layoutWhoPage(sec); return; }
+        targets = buildPage(sec);
+      }
+
+      function animate(now) {
+        var bg;
+        if (phase === 'scatter') { var sp = clamp((now - scatterStart) / SCATTER_MS, 0, 1); bg = lerpHex(bgFrom, bgTo, ease(sp)); }
+        else { bg = lerpHex(bgFrom, bgTo, 1); }
+        ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+        var i;
+        for (i = 0; i < particles.length; i++) particles[i].update();
+        bgCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+        bgCtx.clearRect(0, 0, W, H);
+        for (i = 0; i < drawOrder.length; i++) drawOrder[i].draw();
+        ctx.save(); ctx.filter = 'blur(2px)'; ctx.drawImage(bgCanvas, 0, 0, W, H); ctx.restore();
+
+        drawAssembly(now);
+        drawDecor(now);
+        drawFrame();
+        requestAnimationFrame(animate);
+      }
+
+      // —— 导航 ——
+      var nav = document.getElementById('nav');
+      data.forEach(function (s, i) {
+        var d = document.createElement('button');
+        d.title = (s.isCover ? '封面' : (s.chapter ? s.chapter + ' ' + s.title : '结尾'));
+        d.addEventListener('click', function () { goTo(i); });
+        nav.appendChild(d);
+      });
+      function updateDots() {
+        var dots = nav.querySelectorAll('button');
+        for (var i = 0; i < dots.length; i++) dots[i].classList.toggle('active', i === target);
+      }
+
+      function goTo(i) {
+        if (scrollLock || i === target) return;
+        bgFrom = (current === 0) ? COVER_BG : PAPER_BG;
+        bgTo = (i === 0) ? COVER_BG : PAPER_BG;
+        target = i; current = i; scrollLock = true;
+        bgDensity = (i === 0) ? 1 : 0.55;
+        bgGradient = (data[i].layout === 'who');
+        document.body.classList.toggle('on-cover', i === 0);
+        // 正文静态切换：直接重建目标字符，无飞入/重组动画
+        buildTargets();
+        phase = 'assemble'; assembleStart = performance.now();
+        updateDots();
+        document.getElementById('hint').classList.add('hide');
+        setTimeout(function () { scrollLock = false; }, 350);
+      }
+
+      var lastWheel = 0;
+      window.addEventListener('wheel', function (e) {
+        e.preventDefault();
+        var now = performance.now();
+        if (now - lastWheel < 600 || scrollLock) return;
+        lastWheel = now;
+        if (e.deltaY > 0 && target < data.length - 1) goTo(target + 1);
+        else if (e.deltaY < 0 && target > 0) goTo(target - 1);
+      }, { passive: false });
+      window.addEventListener('keydown', function (e) {
+        if (scrollLock) return;
+        if ((e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') && target < data.length - 1) { e.preventDefault(); goTo(target + 1); }
+        else if ((e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'PageUp') && target > 0) { e.preventDefault(); goTo(target - 1); }
+      });
+      var touchStartY = 0;
+      window.addEventListener('touchstart', function (e) { touchStartY = e.touches[0].clientY; }, { passive: true });
+      window.addEventListener('touchend', function (e) {
+        var dy = touchStartY - e.changedTouches[0].clientY;
+        if (Math.abs(dy) > 60 && !scrollLock) {
+          if (dy > 0 && target < data.length - 1) goTo(target + 1);
+          else if (dy < 0 && target > 0) goTo(target - 1);
+        }
+      }, { passive: true });
+
+      resize();
+      window.addEventListener('resize', function () { resize(); buildTargets(); phase = 'assemble'; assembleStart = performance.now() - ASSEMBLE_MS; });
+      buildTargets();
+      phase = 'assemble'; assembleStart = performance.now() - ASSEMBLE_MS;  // 首屏直接成形（封面静态）
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
